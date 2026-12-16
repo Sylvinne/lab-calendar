@@ -56,7 +56,8 @@ function render(){
   cell.className='day'+(i%7>4?' weekend':'')+(out?' out':'')+(k===today?' today':'')
   cell.innerHTML='<span class="num">'+date.getDate()+'</span>'
   let desc=k+' 星期'+weekdays[i%7]
-  plans[k]?.forEach((v,j)=>{
+  const items=shared?(events[k]||[]).map(e=>[e.title+' · '+e.count+'人',e.slot]).sort((a,b)=>a[1]-b[1]):(plans[k]||[]).map((v,j)=>[v,j])
+  items.forEach(([v,j])=>{
    if(!v.trim())return
    if(!out)count++
    const e=document.createElement('span')
@@ -68,10 +69,10 @@ function render(){
    cell.append(e)
   })
   cell.setAttribute('aria-label',desc)
-  cell.onclick=()=>edit(k)
+  cell.onclick=()=>shared?details(k):edit(k)
   $('days').append(cell)
  }
- $('count').textContent='本月已安排 '+count+' 个时段'
+ $('count').textContent=shared?(loaded?'本月 '+count+' 场活动':''):'本月已安排 '+count+' 个时段'
 }
 function navigate(delta){
  const d=new Date(view.getFullYear(),view.getMonth()+delta,1)
@@ -125,4 +126,4 @@ $('file').onchange=async e=>{
  }catch{alert('无法读取，请选择实验日历导出的 JSON 文件。')}
 }
 window.addEventListener('storage',e=>{if((!e.key||e.key===key)&&!$('editor').open){read();render()}})
-read();render()
+
