@@ -21,7 +21,8 @@ const pad=n=>String(n).padStart(2,'0')
 const iso=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')
 function parse(str){
  const obj=JSON.parse(str)
- if(!obj||typeof obj!=='object'||Array.isArray(obj)||!Object.entries(obj).every(([k,v])=>/^[1-9]\d{3}-\d\d-\d\d$/.test(k)&&iso(new Date(k+'T12:00:00'))===k&&Array.isArray(v)&&v.length===3&&v.every(x=>typeof x==='string')))throw Error()
+ if(!obj||typeof obj!=='object'||Array.isArray(obj)||!Object.entries(obj).every(([k,v])=>/^[1-9]\d{3}-\d\d-\d\d$/.test(k)&&iso(new Date(k+'T12:00:00'))===k&&Array.isArray(v)&&v.length===3&&v.every(x=>typeof x==='string'||(typeof x?.text==='string'&&typeof x.help==='boolean'&&typeof x.show==='boolean'))))throw Error()
+ for(const k in obj)obj[k]=obj[k].map(x=>typeof x==="string"?{text:x,help:false,show:false}:x)
  return obj
 }
 let view=new Date(),plans={},snapshot,original
@@ -56,15 +57,16 @@ function render(){
   cell.className='day'+(i%7>4?' weekend':'')+(out?' out':'')+(k===today?' today':'')
   cell.innerHTML='<span class="num">'+date.getDate()+'</span>'
   let desc=k+' 星期'+weekdays[i%7]
-  const items=shared?(events[k]||[]).map(e=>[e.title+' · '+e.count+'人',e.slot]).sort((a,b)=>a[1]-b[1]):(plans[k]||[]).map((v,j)=>[v,j])
-  items.forEach(([v,j])=>{
+  const items=shared?(events[k]||[]).map(e=>[e.title+(e.help?' · '+e.count+'人':''),e.slot,e.help&&!e.locked&&!isPast(k)]).sort((a,b)=>a[1]-b[1]):(plans[k]||[]).map((v,j)=>[v.text,j,v.help])
+  items.forEach(([v,j,help])=>{
    if(!v.trim())return
    if(!out)count++
    const e=document.createElement('span')
    e.className='event '+'abc'[j]
    e.innerHTML=icon(j)+'<span></span>'
    e.lastChild.textContent=v
-   e.title=slots[j]+' · '+v
+   if(help)e.insertAdjacentHTML('afterbegin','<b>需人手</b>')
+   e.title=slots[j]+' · '+(help?'需要人手 · ':shared?'仅展示 · ':'')+v
    desc+=' '+e.title
    cell.append(e)
   })
@@ -82,24 +84,32 @@ $('prev').onclick=()=>navigate(-1)
 $('next').onclick=()=>navigate(1)
 $('today').onclick=()=>{view=new Date();render()}
 $('add').onclick=()=>edit(iso(iso(view).slice(0,7)===iso(new Date()).slice(0,7)?new Date():view))
-function values(){return fields.map(f=>f.value)}
+function values(){return fields.map((f,i)=>({text:f.value,help:$('help'+i).checked,show:$('show'+i).checked}))}
+function fill(day){
+ fields.forEach((f,i)=>{
+  f.value=day?.[i]?.text||''
+  $('help'+i).checked=!!day?.[i]?.help
+  $('show'+i).checked=!!day?.[i]?.show
+  updateOptions(i)
+ })
+}
 function edit(k){
  $('date').value=k
  original=k
- fields.forEach((f,i)=>f.value=plans[k]?.[i]||'')
+ fill(plans[k])
  $('heading').textContent='星期'+weekdays[(new Date(k+'T12:00:00').getDay()+6)%7]+' · 实验安排'
  if(!$('editor').open)$('editor').showModal()
 }
 $('date').onchange=()=>{
  if(!$('date').validity.valid)return
- if(values().some((s,i)=>s!==(plans[original]?.[i]||''))&&!confirm('切换日期会放弃未保存的修改，继续吗？')){$('date').value=original;return}
+ if(values().some((s,i)=>s.text!==(plans[original]?.[i]?.text||'')||s.help!==!!plans[original]?.[i]?.help||s.show!==!!plans[original]?.[i]?.show)&&!confirm('切换日期会放弃未保存的修改，继续吗？')){$('date').value=original;return}
  edit($('date').value)
 }
-$('clear').onclick=()=>{if(confirm('清空当天三个时段？点击保存后生效。'))fields.forEach(f=>f.value='')}
+$('clear').onclick=()=>{if(confirm('清空当天三个时段？点击保存后生效。'))fill()}
 $('form').onsubmit=e=>{
  e.preventDefault()
- const obj={...plans},v=values().map(x=>x.trim())
- if(v.some(Boolean))obj[original]=v
+ const obj={...plans},v=values().map(x=>({text:x.text.trim(),help:!!x.text.trim()&&x.help,show:!!x.text.trim()&&x.show}))
+ if(v.some(x=>x.text))obj[original]=v
  else delete obj[original]
  if(save(obj)){
   view=new Date(original+'T12:00:00')

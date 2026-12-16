@@ -9,7 +9,7 @@ function switchMode(){
  $('hint').textContent=shared?'点击有活动的日期查看报名详情':'点击日期编辑，仅保存在本机'
  for(const d of document.querySelectorAll('dialog[open]'))d.close()
  render()
- if(shared&&!loaded)refresh()
+ if(shared)refresh()
 }
 $('public').onclick=()=>location.hash='public'
 $('private').onclick=()=>location.hash='private'
@@ -31,16 +31,17 @@ async function refresh(){
    const data=await res.json()
    for(const item of data){
     if(item.pull_request||item.user.login!=='Sylvinne')continue
-    const match=item.title.match(/^【实验】(\d{4}-\d\d-\d\d) (上午|下午|晚上) (.+)$/)
+    const match=item.title.match(/^【(实验|展示)】(\d{4}-\d\d-\d\d) (上午|下午|晚上) (.+)$/)
     if(!match)continue
-    const [,date,time,title]=match
+    const [,type,date,time,title]=match
     const group=list[date]??=[]
-    group.push({slot:slots.indexOf(time),title,url:base+'/'+item.number,count:item.reactions?.['+1']||0,body:(item.body||'').split('<!-- signup -->')[0].trim(),locked:item.locked})
+    group.push({help:type==="实验",slot:slots.indexOf(time),title,url:base+'/'+item.number,count:item.reactions?.['+1']||0,body:(item.body||'').split('<!-- signup -->')[0].trim(),locked:item.locked})
    }
    if(data.length<100)break
   }
   events=list;loaded=true
-  $('feed').textContent=Object.keys(events).length?'人数按活动帖 👍 统计':'暂无公开活动 · 可在「我的日程」发布'
+  if($("editor").open)fields.forEach((_,i)=>updateOptions(i))
+  $('feed').textContent=Object.keys(events).length?'仅「需人手」开放报名 · 按 👍 统计':'暂无公开活动 · 可在「我的日程」发布'
   render()
  }catch{
   $('feed').textContent=loaded?'更新失败，显示上次结果。':'读取失败，请刷新或'
@@ -53,15 +54,18 @@ function details(k){
  $('when').textContent=k+' · 公开安排'
  const box=$('entries')
  box.textContent=events[k]?.length?'':loaded?'当天暂无公开活动。':'暂未获取活动，请稍后刷新。'
+ $('signupNote').hidden=true
  for(const e of [...(events[k]||[])].sort((a,b)=>a.slot-b.slot)){
   const section=document.createElement('section')
   section.className='entry'
   section.innerHTML=tag(e.slot)+'<h3></h3><p></p><div class="row"><span></span><a class="primary" target="_blank" rel="noopener noreferrer"></a></div>'
   section.querySelector('h3').textContent=e.title
   section.querySelector('p').textContent=e.body
-  section.querySelector('.row span').textContent=e.count+' 人报名'
+  const active=e.help&&!isPast(k)&&!e.locked
+  if(active)$('signupNote').hidden=false
+  section.querySelector('.row span').textContent=!e.help?'无需人手 · 仅展示':(active?'需要人手':'报名已结束')+' · '+e.count+' 人报名'
   const a=section.querySelector('a');a.href=e.url
-  a.textContent=isPast(k)||e.locked?'查看活动帖':'去 GitHub 报名 ↗'
+  if(active)a.textContent='去 GitHub 报名 ↗';else a.remove()
   box.append(section)
  }
  $('details').showModal()
@@ -73,24 +77,55 @@ $('publish').onclick=()=>{
 }
 function publish(i){
  const date=$('date').value
- if(!$('date').validity.valid||isPast(date))return alert('请选择今天或之后的日期。')
+ const {help,show}=values()[i]
+ if(!show)return
+ if(!$('date').validity.valid||(help&&isPast(date)))return alert('请选择今天或之后的日期。')
  const text=fields[i].value.trim()
  if(!text)return alert('请先填写该时段的活动内容。')
  if(text.length>500)return alert('请将公开活动介绍缩短到 500 字以内。')
- if(!confirm('将前往 GitHub 创建公开活动帖。仅 Sylvinne 发布的活动会显示。请核对以下信息，勿包含隐私或保密内容。\n\n'+date+' '+slots[i]+'\n'+text+'\n\n提交后返回公开报名页刷新。关闭活动帖即可下架。'))return
- const title='【实验】'+date+' '+slots[i]+' '+Array.from(text.split('\n')[0]).slice(0,70).join('')
- const body=text+'\n\n<!-- signup -->\n---\n报名请在本帖首条内容添加 👍，再次点击取消。账号公开，请勿提交个人信息。\n\n[返回公开日历](https://sylvinne.github.io/lab-calendar/#public)'
+ if(!confirm((help?'需要人手，开放报名。':'仅公开展示，不开放报名。')+'将前往 GitHub 创建公开活动帖。仅 Sylvinne 发布的活动会显示。请核对以下信息，勿包含隐私或保密内容。\n\n'+date+' '+slots[i]+'\n'+text+'\n\n提交后返回公开日历刷新。关闭活动帖即可下架。'))return
+ const title=(help?'【实验】':'【展示】')+date+' '+slots[i]+' '+Array.from(text.split('\n')[0]).slice(0,70).join('')
+ const body=text+'\n\n<!-- signup -->\n---\n'+(help?'需要人手。报名请在本帖首条内容添加 👍，再次点击取消。账号公开，请勿提交个人信息。':'仅公开展示，无需人手，不开放报名。')+'\n\n[返回公开日历](https://sylvinne.github.io/lab-calendar/#public)'
  window.open(base+'/new?'+new URLSearchParams({title,body}),'_blank','noopener,noreferrer')
+}
+function updateOptions(i){
+ const {help,show}=values()[i]
+ const button=$('post'+i)
+ button.hidden=!show
+ button.textContent=help?'发布报名 ↗':'发布展示 ↗'
+ const live=$('live'+i)
+ live.replaceChildren()
+ for(const e of events[original]||[]){
+  if(e.slot!==i)continue
+  const link=document.createElement('a')
+  link.href=e.url;link.target='_blank';link.rel='noopener'
+  link.textContent='已公开 · '+(e.help?'需要人手':'仅展示')+' · '+e.title+'（管理或下架 ↗）'
+  live.append(link,document.createElement('br'))
+ }
+ live.hidden=!live.childElementCount
 }
 fields.forEach((field,i)=>{
  const row=document.createElement('div')
- row.className='row'
+ row.className='options'
  const label=field.previousElementSibling
  label.before(row)
+ row.append(label)
+ for(const [name,text] of [['help','需要人手'],['show','公开展示']]){
+  const option=document.createElement('label')
+  const check=document.createElement('input')
+  check.type='checkbox';check.id=name+i
+  check.setAttribute('aria-label',slots[i]+text)
+  check.onchange=()=>updateOptions(i)
+  option.append(check,text);row.append(option)
+ }
  const button=document.createElement('button')
- button.type='button';button.textContent='发布报名 ↗';button.onclick=()=>publish(i)
- row.append(label,button)
+ button.type='button';button.id='post'+i;button.onclick=()=>publish(i)
+ row.append(button)
+ const live=document.createElement('div')
+ live.id='live'+i;live.className='live'
+ field.after(live)
 })
 read()
 if(!location.hash&&Object.keys(plans).length)history.replaceState(null,'','#private')
 switchMode()
+if(!shared)refresh()

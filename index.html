@@ -83,6 +83,18 @@ a.primary{display:inline-flex;align-items:center;border-radius:9px;text-decorati
 .note{color:#80616a;font-size:13px}
 #fields button{height:27px;font-size:12px;padding:0 8px;color:#bf3852}
 @media(max-width:760px){#feed{width:100%;margin:3px 0 0}.switch{margin-top:12px}.switch button{font-size:12px}.public .toolbar .tools{justify-content:center}}
+
+[hidden]{display:none!important}
+.event b{background:#c52f50;color:white;font-size:10px;line-height:16px;padding:0 4px;border-radius:4px;flex:none}
+.options{margin:12px 0 6px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-height:28px}
+.options label{display:flex;align-items:center;gap:4px;font-size:12px;margin:0;cursor:pointer;font-weight:500}
+.options input{width:15px;height:15px;accent-color:#da4059;margin:0}
+.options label:has(:checked){color:#bf2948;font-weight:700}
+.options button{margin-left:auto}
+#editor{width:min(540px,96%)}
+#fields textarea{min-height:52px;padding:6px 10px}
+#fields .live{display:block;font-size:12px;margin:4px 0 0}
+@media(max-width:760px){.event b{padding:0 1px;font-size:9px}.event:has(b){flex-direction:column;align-items:start}.event span{max-width:100%}#editor{padding:14px}.options{gap:8px}}
 </style>
 <body class="public">
 <header><div class="wrap row">
@@ -90,7 +102,7 @@ a.primary{display:inline-flex;align-items:center;border-radius:9px;text-decorati
 <div class="tools"><span class="status" id="status"></span><button id="data"></button></div>
 </div></header>
 <main class="wrap">
-<div class="switch"><button id="public">公开报名</button><button id="private">我的日程</button><button class="shared" id="refresh">刷新</button><button class="shared" id="share">复制链接</button><span class="shared" id="feed" role="status"></span></div>
+<div class="switch"><button id="public">公开日历</button><button id="private">我的日程</button><button class="shared" id="refresh">刷新</button><button class="shared" id="share">复制链接</button><span class="shared" id="feed" role="status"></span></div>
 <div class="row toolbar">
 <nav><h1 id="month" aria-live="polite"></h1><button class="square" id="prev" aria-label="上个月"></button><button id="today">今天</button><button class="square" id="next" aria-label="下个月"></button></nav>
 <div class="tools"><div class="legend" id="legend"></div><button class="primary" id="add">＋ 新增安排</button></div>
@@ -99,17 +111,18 @@ a.primary{display:inline-flex;align-items:center;border-radius:9px;text-decorati
 <footer><span id="hint"></span><span id="count"></span></footer>
 </main>
 <dialog id="details"><div class="row"><h2 id="when"></h2><button class="square" aria-label="关闭" onclick="this.closest('dialog').close()">✕</button></div>
-<div id="entries"></div><p class="note">登录 GitHub，在活动帖首条内容添加 👍 即报名，再点一次取消。账号公开，请勿留下联系方式。返回后可刷新人数。</p>
+<div id="entries"></div><p id="signupNote" class="note">登录 GitHub，在活动帖首条内容添加 👍 即报名，再点一次取消。账号公开，请勿留下联系方式。返回后可刷新人数。</p>
 <button id="publish">从我的日程发布</button></dialog>
 <dialog id="editor"><form id="form">
 <div class="row"><h2 id="heading">实验安排</h2><button class="square" type="button" aria-label="关闭" onclick="this.closest('dialog').close()">✕</button></div>
 <label for="date">实验日期</label><input id="date" type="date" required min="1000-01-01" max="9999-12-31">
 <div id="fields"></div>
-<div class="actions"><button id="clear" type="button">清空当天</button><button type="button" onclick="this.closest('dialog').close()">取消</button><button class="primary">保存安排</button></div>
+<p class="note">保存仅更新本机。勾选公开展示后，点击对应时段的发布按钮，在 GitHub 提交后才会公开。取消勾选不会撤帖，需在 <a href="https://github.com/Sylvinne/lab-calendar/issues" target="_blank" rel="noopener">活动帖</a> 点 Close issue 下架，帖子仍公开可查。</p>
+<div class="actions"><button id="clear" type="button">清空当天</button><button type="button" onclick="this.closest('dialog').close()">取消</button><button class="primary">保存到本机</button></div>
 </form></dialog>
 <dialog id="backup"><div class="row"><h2>数据备份</h2><button style="width:36px;margin:0" aria-label="关闭" onclick="this.closest('dialog').close()">✕</button></div>
-<p>日程仅存于此设备的当前浏览器，不会上传至 GitHub。清除网站数据前请导出备份。换设备时可导入备份文件。</p>
+<p>本机备份包含人手和展示选项，导入不会发布或修改 GitHub 活动。清除网站数据前请导出备份。换设备时可导入备份文件。</p>
 <button id="download" class="primary">导出所有月份（JSON）</button><button id="restore">导入备份文件</button><input hidden type="file" id="file" accept=".json"></dialog>
-<script src="app.js?v=2"></script><script src="shared.js"></script>
+<script src="app.js?v=3"></script><script src="shared.js?v=3"></script>
 </html>
 
