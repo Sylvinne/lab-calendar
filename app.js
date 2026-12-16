@@ -1,0 +1,128 @@
+const $=id=>document.getElementById(id)
+const paths=[
+'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
+'M2 17h20M5 21h14M6 17a6 6 0 1 1 12 0M12 3v4M4 8l2 2m14-2-2 2',
+'M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z',
+'M15 6l-6 6 6 6','M9 6l6 6-6 6',
+'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6']
+const icon=i=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[i]+'"/></svg>'
+const slots=['上午','下午','晚上'], weekdays=Array.from('一二三四五六日')
+const tag=i=>'<span class="tag '+'abc'[i]+'">'+icon(i)+slots[i]+'</span>'
+$('prev').innerHTML=icon(3)
+$('next').innerHTML=icon(4)
+$('data').innerHTML=icon(5)+'备份'
+$('legend').innerHTML=slots.map((_,i)=>tag(i)).join('')
+$('week').innerHTML=weekdays.map(x=>'<span>周'+x+'</span>').join('')
+$('fields').innerHTML=slots.map((s,i)=>'<label for="slot'+i+'">'+tag(i)+'</label><textarea id="slot'+i+'" rows="2" placeholder="填写'+s+'的实验安排"></textarea>').join('')
+const fields=slots.map((_,i)=>$('slot'+i))
+const key='sylvinne.lab-calendar.v1'
+const pad=n=>String(n).padStart(2,'0')
+const iso=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')
+function parse(str){
+ const obj=JSON.parse(str)
+ if(!obj||typeof obj!=='object'||Array.isArray(obj)||!Object.entries(obj).every(([k,v])=>/^[1-9]\d{3}-\d\d-\d\d$/.test(k)&&iso(new Date(k+'T12:00:00'))===k&&Array.isArray(v)&&v.length===3&&v.every(x=>typeof x==='string')))throw Error()
+ return obj
+}
+let view=new Date(),plans={},snapshot,original
+function read(){
+ try{
+  snapshot=localStorage.getItem(key)
+  plans=parse(snapshot??'{}')
+  $('status').innerHTML=icon(6)+'本地保存'
+ }catch{$('status').textContent='本地数据读取失败';snapshot=undefined}
+}
+function save(obj){
+ try{
+  if(snapshot!==localStorage.getItem(key)){alert('数据已变更或无法读取，请先备份当前输入并刷新页面。');return false}
+  const value=JSON.stringify(obj)
+  localStorage.setItem(key,value)
+  snapshot=value;plans=obj
+  $('status').innerHTML=icon(6)+'已保存到本地'
+  return true
+ }catch{alert('本地保存失败，请检查浏览器存储权限和剩余空间。');return false}
+}
+function render(){
+ const y=view.getFullYear(),m=view.getMonth(),today=iso(new Date())
+ const offset=(new Date(y,m,1).getDay()+6)%7
+ const rows=Math.ceil((offset+new Date(y,m+1,0).getDate())/7)
+ $('month').textContent=y+'年'+(m+1)+'月'
+ $('days').replaceChildren()
+ $('days').style.setProperty('--rows',rows)
+ let count=0
+ for(let i=0;i<rows*7;i++){
+  const date=new Date(y,m,i+1-offset),k=iso(date),out=date.getMonth()!==m
+  const cell=document.createElement('button')
+  cell.className='day'+(i%7>4?' weekend':'')+(out?' out':'')+(k===today?' today':'')
+  cell.innerHTML='<span class="num">'+date.getDate()+'</span>'
+  let desc=k+' 星期'+weekdays[i%7]
+  plans[k]?.forEach((v,j)=>{
+   if(!v.trim())return
+   if(!out)count++
+   const e=document.createElement('span')
+   e.className='event '+'abc'[j]
+   e.innerHTML=icon(j)+'<span></span>'
+   e.lastChild.textContent=v
+   e.title=slots[j]+' · '+v
+   desc+=' '+e.title
+   cell.append(e)
+  })
+  cell.setAttribute('aria-label',desc)
+  cell.onclick=()=>edit(k)
+  $('days').append(cell)
+ }
+ $('count').textContent='本月已安排 '+count+' 个时段'
+}
+function navigate(delta){
+ const d=new Date(view.getFullYear(),view.getMonth()+delta,1)
+ if(d.getFullYear()>=1000&&d.getFullYear()<=9999){view=d;render()}
+}
+$('prev').onclick=()=>navigate(-1)
+$('next').onclick=()=>navigate(1)
+$('today').onclick=()=>{view=new Date();render()}
+$('add').onclick=()=>edit(iso(iso(view).slice(0,7)===iso(new Date()).slice(0,7)?new Date():view))
+function values(){return fields.map(f=>f.value)}
+function edit(k){
+ $('date').value=k
+ original=k
+ fields.forEach((f,i)=>f.value=plans[k]?.[i]||'')
+ $('heading').textContent='星期'+weekdays[(new Date(k+'T12:00:00').getDay()+6)%7]+' · 实验安排'
+ if(!$('editor').open)$('editor').showModal()
+}
+$('date').onchange=()=>{
+ if(!$('date').validity.valid)return
+ if(values().some((s,i)=>s!==(plans[original]?.[i]||''))&&!confirm('切换日期会放弃未保存的修改，继续吗？')){$('date').value=original;return}
+ edit($('date').value)
+}
+$('clear').onclick=()=>{if(confirm('清空当天三个时段？点击保存后生效。'))fields.forEach(f=>f.value='')}
+$('form').onsubmit=e=>{
+ e.preventDefault()
+ const obj={...plans},v=values().map(x=>x.trim())
+ if(v.some(Boolean))obj[original]=v
+ else delete obj[original]
+ if(save(obj)){
+  view=new Date(original+'T12:00:00')
+  $('editor').close();render()
+ }
+}
+$('data').onclick=()=>$('backup').showModal()
+$('download').onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(plans,null,2)],{type:'application/json'}))
+ a.download='实验日历-'+iso(new Date())+'.json';a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+}
+$('restore').onclick=()=>$('file').click()
+$('file').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return
+ e.target.value=''
+ try{
+  const obj=parse(await f.text())
+  const n=Object.keys(obj).filter(k=>plans[k]).length
+  if(confirm('导入 '+Object.keys(obj).length+' 天的安排，覆盖其中 '+n+' 天已有的记录。继续吗？')&&save({...plans,...obj})){
+   $('backup').close();render()
+  }
+ }catch{alert('无法读取，请选择实验日历导出的 JSON 文件。')}
+}
+window.addEventListener('storage',e=>{if((!e.key||e.key===key)&&!$('editor').open){read();render()}})
+read();render()
