@@ -162,3 +162,34 @@ $('copyPlans').onclick=async()=>{
   $('copyStatus').textContent='请手动复制选中的内容。'
  }
 }
+
+$('todo').onclick=()=>{
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date())
+ const list=$('todoDays')
+ list.replaceChildren()
+ const days=Object.keys(plans).filter(d=>d>=today&&plans[d].some(x=>x.text.trim())).sort()
+ const button=$('todoExport')
+ button.disabled=true
+ const selected=()=>Array.from(list.querySelectorAll('input:checked'),box=>box.value)
+ const update=()=>{
+  const n=selected().length
+  button.disabled=!n
+  button.textContent='下载所选安排（'+n+' 天）'
+ }
+ for(const day of days){
+  const label=document.createElement('label'),box=document.createElement('input'),text=document.createElement('span')
+  box.type='checkbox';box.value=day;box.onchange=update
+  text.textContent=[day,...plans[day].map((x,i)=>x.text?slots[i]+' '+(x.help?'【需要人手】':'')+x.text:'').filter(Boolean)].join('\n')
+  label.append(box,text);list.append(label)
+ }
+ if(!days.length)list.textContent='今天及以后暂无本机安排。'
+ update()
+ button.onclick=()=>{
+  const data={format:'lab-todo-v1',days:selected().map(date=>({date,slots:plans[date].map(x=>(x.help?'【需要人手】':'')+x.text)}))}
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}))
+  link.download='Lab-ToDo-'+today+'.json';link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),10000)
+ }
+ $('todoDialog').showModal()
+}
