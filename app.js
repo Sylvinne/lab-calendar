@@ -29,16 +29,16 @@ let view=new Date(),plans={},snapshot,original
 function read(){
  try{
   snapshot=localStorage.getItem(key)
-  plans=parse(snapshot??'{}')
+  const saved=decodeBackup(snapshot??'{}');plans=saved.plans;tasks=saved.tasks
   $('status').innerHTML=icon(6)+'本地保存'
  }catch{$('status').textContent='本地数据读取失败';snapshot=undefined}
 }
-function save(obj){
+function save(obj,nextTasks=tasks){
  try{
   if(snapshot!==localStorage.getItem(key)){alert('数据已变更或无法读取，请先备份当前输入并刷新页面。');return false}
-  const value=JSON.stringify(obj)
+  const value=JSON.stringify(pack(obj,nextTasks))
   localStorage.setItem(key,value)
-  snapshot=value;plans=obj
+  snapshot=value;plans=obj;tasks=nextTasks
   $('status').innerHTML=icon(6)+'已保存到本地'
   return true
  }catch{alert('本地保存失败，请检查浏览器存储权限和剩余空间。');return false}
@@ -51,12 +51,22 @@ function render(){
  $('days').replaceChildren()
  $('days').style.setProperty('--rows',rows)
  let count=0
+ const grouped=shared?{}:taskGroups()
  for(let i=0;i<rows*7;i++){
   const date=new Date(y,m,i+1-offset),k=iso(date),out=date.getMonth()!==m
   const cell=document.createElement('button')
   cell.className='day'+(i%7>4?' weekend':'')+(out?' out':'')+(k===today?' today':'')
   cell.innerHTML='<span class="num">'+date.getDate()+'</span>'
   let desc=k+' 星期'+weekdays[i%7]
+  for(const task of grouped[k]||[]){
+   const chip=document.createElement('span')
+   const state=taskState(task)
+   chip.className='deadline '+state.css
+   chip.textContent=(task.done?'✓ ':'DDL ')+task.time+' '+task.name
+   chip.title=state.label+' · '+chip.textContent
+   desc+=' '+chip.title
+   cell.append(chip)
+  }
   const items=shared?(events[k]||[]).map(e=>[e.title+(e.help?' · '+e.count+'人':''),e.slot,e.help&&!e.locked&&!isPast(k)]).sort((a,b)=>a[1]-b[1]):(plans[k]||[]).map((v,j)=>[v.text,j,v.help])
   items.forEach(([v,j,help])=>{
    if(!v.trim())return
@@ -74,6 +84,7 @@ function render(){
   cell.onclick=()=>shared?details(k):edit(k)
   $('days').append(cell)
  }
+ if(!shared)renderTasks()
  $('count').textContent=shared?(loaded?'本月 '+count+' 场活动':''):'本月已安排 '+count+' 个时段'
 }
 function navigate(delta){
@@ -97,6 +108,7 @@ function edit(k){
  $('date').value=k
  original=k
  fill(plans[k])
+ renderDayTasks(k)
  $('heading').textContent='星期'+weekdays[(new Date(k+'T12:00:00').getDay()+6)%7]+' · 实验安排'
  if(!$('editor').open)$('editor').showModal()
 }
@@ -119,7 +131,7 @@ $('form').onsubmit=e=>{
 $('data').onclick=()=>$('backup').showModal()
 $('download').onclick=()=>{
  const a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob([JSON.stringify(plans,null,2)],{type:'application/json'}))
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(pack(plans,tasks),null,2)],{type:'application/json'}))
  a.download='实验日历-'+iso(new Date())+'.json';a.click()
  setTimeout(()=>URL.revokeObjectURL(a.href),10000)
 }
@@ -128,14 +140,14 @@ $('file').onchange=async e=>{
  const f=e.target.files[0];if(!f)return
  e.target.value=''
  try{
-  const obj=parse(await f.text())
+  const {plans:obj,tasks:incoming}=decodeBackup(await f.text())
   const n=Object.keys(obj).filter(k=>plans[k]).length
-  if(confirm('导入 '+Object.keys(obj).length+' 天的安排，覆盖其中 '+n+' 天已有的记录。继续吗？')&&save({...plans,...obj})){
+  if(confirm('导入 '+Object.keys(obj).length+' 天的安排，覆盖其中 '+n+' 天已有的记录。合并 '+incoming.length+' 项 DDL，同一任务将覆盖。继续吗？')&&save({...plans,...obj},mergeTasks(incoming))){
    $('backup').close();render()
   }
  }catch{alert('无法读取，请选择实验日历导出的 JSON 文件。')}
 }
-window.addEventListener('storage',e=>{if((!e.key||e.key===key)&&!$('editor').open){read();render()}})
+window.addEventListener('storage',e=>{if((!e.key||e.key===key)&&!$('editor').open&&!$('ddlEditor').open){read();render()}})
 
 
 $('mail').onclick=()=>{
@@ -167,7 +179,9 @@ $('todo').onclick=()=>{
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date())
  const list=$('todoDays')
  list.replaceChildren()
- const days=Object.keys(plans).filter(d=>d>=today&&plans[d].some(x=>x.text.trim())).sort()
+ const due=taskGroups(tasks.filter(t=>!t.done))
+ const days=[...new Set([...Object.keys(plans),...Object.keys(due)])].filter(d=>d>=today&&(due[d]||plans[d]?.some(x=>x.text.trim()))).sort()
+ const taskLines=d=>(due[d]||[]).map(t=>'DDL '+t.time+' '+t.name)
  const button=$('todoExport')
  button.disabled=true
  const selected=()=>Array.from(list.querySelectorAll('input:checked'),box=>box.value)
@@ -179,13 +193,13 @@ $('todo').onclick=()=>{
  for(const day of days){
   const label=document.createElement('label'),box=document.createElement('input'),text=document.createElement('span')
   box.type='checkbox';box.value=day;box.onchange=update
-  text.textContent=[day,...plans[day].map((x,i)=>x.text?slots[i]+' '+(x.help?'【需要人手】':'')+x.text:'').filter(Boolean)].join('\n')
+  text.textContent=[day,...taskLines(day),...(plans[day]||[]).map((x,i)=>x.text?slots[i]+' '+(x.help?'【需要人手】':'')+x.text:'').filter(Boolean)].join('\n')
   label.append(box,text);list.append(label)
  }
  if(!days.length)list.textContent='今天及以后暂无本机安排。'
  update()
  button.onclick=()=>{
-  const data={format:'lab-todo-v1',days:selected().map(date=>({date,slots:plans[date].map(x=>(x.help?'【需要人手】':'')+x.text)}))}
+  const data={format:'lab-todo-v1',days:selected().map(date=>({date,deadlines:taskLines(date),slots:plans[date]?.map(x=>(x.help?'【需要人手】':'')+x.text)||['','','']}))}
   const link=document.createElement('a')
   link.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}))
   link.download='Lab-ToDo-'+today+'.json';link.click()

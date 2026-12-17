@@ -126,6 +126,6 @@ fields.forEach((field,i)=>{
  field.after(live)
 })
 read()
-if(!location.hash&&Object.keys(plans).length)history.replaceState(null,'','#private')
+if(!location.hash&&(Object.keys(plans).length||tasks.length))history.replaceState(null,'','#private')
 switchMode()
 if(!shared)refresh()
