@@ -1,0 +1,32 @@
+name: Morning lab reminder
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+    inputs:
+      test:
+        description: '发送一封测试邮件（不含实验内容）'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  issues: read
+concurrency:
+  group: lab-mail
+  cancel-in-progress: false
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check today's plans and notify
+        run: python3 .github/reminder.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAIL_QQ: ${{ secrets.MAIL_QQ }}
+          QQ_SMTP_CODE: ${{ secrets.QQ_SMTP_CODE }}
+          PRIVATE_PLANS: ${{ secrets.PRIVATE_PLANS }}
+          TEST_ONLY: ${{ inputs.test }}

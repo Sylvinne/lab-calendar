@@ -95,6 +95,14 @@ a.primary{display:inline-flex;align-items:center;border-radius:9px;text-decorati
 #fields textarea{min-height:52px;padding:6px 10px}
 #fields .live{display:block;font-size:12px;margin:4px 0 0}
 @media(max-width:760px){.event b{padding:0 1px;font-size:9px}.event:has(b){flex-direction:column;align-items:start}.event span{max-width:100%}#editor{padding:14px}.options{gap:8px}}
+
+.public #mail{display:none}
+#reminders p{font-size:13px;line-height:1.7}
+#reminders h3{margin:18px 0 4px;font-size:15px}
+#reminders code{color:#ae2947;user-select:all}
+#reminders a{display:inline-block;padding:4px 0}
+#reminders summary{cursor:pointer;font-size:13px}
+#reminders textarea{font-size:12px}
 </style>
 <body class="public">
 <header><div class="wrap row">
@@ -102,7 +110,7 @@ a.primary{display:inline-flex;align-items:center;border-radius:9px;text-decorati
 <div class="tools"><span class="status" id="status"></span><button id="data"></button></div>
 </div></header>
 <main class="wrap">
-<div class="switch"><button id="public">公开日历</button><button id="private">我的日程</button><button class="shared" id="refresh">刷新</button><button class="shared" id="share">复制链接</button><span class="shared" id="feed" role="status"></span></div>
+<div class="switch"><button id="public">公开日历</button><button id="private">我的日程</button><button id="mail">邮件提醒</button><button class="shared" id="refresh">刷新</button><button class="shared" id="share">复制链接</button><span class="shared" id="feed" role="status"></span></div>
 <div class="row toolbar">
 <nav><h1 id="month" aria-live="polite"></h1><button class="square" id="prev" aria-label="上个月"></button><button id="today">今天</button><button class="square" id="next" aria-label="下个月"></button></nav>
 <div class="tools"><div class="legend" id="legend"></div><button class="primary" id="add">＋ 新增安排</button></div>
@@ -120,9 +128,23 @@ a.primary{display:inline-flex;align-items:center;border-radius:9px;text-decorati
 <p class="note">保存仅更新本机。勾选公开展示后，点击对应时段的发布按钮，在 GitHub 提交后才会公开。取消勾选不会撤帖，需在 <a href="https://github.com/Sylvinne/lab-calendar/issues" target="_blank" rel="noopener">活动帖</a> 点 Close issue 下架，帖子仍公开可查。</p>
 <div class="actions"><button id="clear" type="button">清空当天</button><button type="button" onclick="this.closest('dialog').close()">取消</button><button class="primary">保存到本机</button></div>
 </form></dialog>
+<dialog id="reminders">
+<div class="row"><h2>邮件提醒</h2><button class="square" aria-label="关闭" onclick="this.closest('dialog').close()">✕</button></div>
+<p>北京时间每天早上 8 点检查当天实验，有安排才发。GitHub 定时任务可能延迟。仅仓库所有者可配置。</p>
+<h3>1 · 启用 QQ 邮箱发信</h3>
+<p>在 QQ 邮箱开启 SMTP，生成授权码。前往 <a href="https://github.com/Sylvinne/lab-calendar/settings/secrets/actions/new" target="_blank" rel="noopener">新增 GitHub Secret ↗</a>，Name 填 <code>QQ_SMTP_CODE</code>，Secret 填授权码。请勿填写邮箱密码。</p>
+<h3>2 · 选择提醒范围</h3>
+<p>已发布且未下架的活动自动纳入。要包含本机安排，请复制下方数据，再到 <a href="https://github.com/Sylvinne/lab-calendar/settings/secrets/actions" target="_blank" rel="noopener">GitHub Secrets ↗</a> 新建或更新 <code>PRIVATE_PLANS</code>。本机修改或删除后需重新同步，删除该 Secret 可停止私人提醒。</p>
+<details><summary id="mailSummary"></summary><textarea readonly rows="4" id="mailPreview" aria-label="待同步的本机安排"></textarea></details>
+<p class="note">包含今天及以后的安排，含未公开内容。请仅复制到仓库 Secrets，勿粘贴到公开活动帖。仅同步允许通过邮件发送的内容。</p>
+<button class="primary" id="copyPlans">复制本机安排</button>
+<p id="copyStatus" role="status"></p>
+<a target="_blank" rel="noopener" href="https://github.com/Sylvinne/lab-calendar/actions/workflows/reminder.yml">查看运行记录或发送测试邮件 ↗</a>
+<p class="note">在 Run workflow 中勾选测试选项，测试邮件不含实验内容。删除 QQ_SMTP_CODE 可停用发信。</p>
+</dialog>
 <dialog id="backup"><div class="row"><h2>数据备份</h2><button style="width:36px;margin:0" aria-label="关闭" onclick="this.closest('dialog').close()">✕</button></div>
 <p>本机备份包含人手和展示选项，导入不会发布或修改 GitHub 活动。清除网站数据前请导出备份。换设备时可导入备份文件。</p>
 <button id="download" class="primary">导出所有月份（JSON）</button><button id="restore">导入备份文件</button><input hidden type="file" id="file" accept=".json"></dialog>
-<script src="app.js?v=3"></script><script src="shared.js?v=3"></script>
+<script src="app.js?v=4"></script><script src="shared.js?v=3"></script>
 </html>
 

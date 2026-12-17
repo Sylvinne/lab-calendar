@@ -137,3 +137,28 @@ $('file').onchange=async e=>{
 }
 window.addEventListener('storage',e=>{if((!e.key||e.key===key)&&!$('editor').open){read();render()}})
 
+
+$('mail').onclick=()=>{
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date())
+ const upcoming=Object.fromEntries(Object.entries(plans)
+  .filter(([date])=>date>=today)
+  .map(([date,records])=>[date,records.map(({text,help})=>({text,help}))]))
+ const data=JSON.stringify(upcoming)
+ const tooLarge=new TextEncoder().encode(data).length>48000
+ $('mailSummary').textContent='预览本机安排 · '+Object.keys(upcoming).length+' 天'
+ $('mailPreview').value=data
+ $('mailPreview').parentElement.open=false
+ $('copyPlans').disabled=tooLarge||snapshot===undefined
+ $('copyStatus').textContent=snapshot===undefined?'无法读取本机日程。':tooLarge?'数据超出容量，暂时无法复制。':''
+ $('reminders').showModal()
+}
+$('copyPlans').onclick=async()=>{
+ try{
+  await navigator.clipboard.writeText($('mailPreview').value)
+  $('copyStatus').textContent='已复制。请在 GitHub 保存 PRIVATE_PLANS 才能完成同步。'
+ }catch{
+  $('mailPreview').parentElement.open=true
+  $('mailPreview').select()
+  $('copyStatus').textContent='请手动复制选中的内容。'
+ }
+}
